@@ -1,0 +1,8 @@
+# Install the patched ms-swift separately with scripts/install_ms_swift.sh.
+torch==2.6.0
+transformers==4.57.1
+qwen-omni-utils
+decord
+soundfile
+librosa
+

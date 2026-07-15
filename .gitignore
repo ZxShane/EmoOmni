@@ -1,0 +1,24 @@
+.env
+outputs/*
+!outputs/.gitkeep
+third_party/ms-swift/
+__pycache__/
+*.py[cod]
+*.log
+
+# Model weights and training artifacts
+checkpoint*/
+checkpoints/
+*.safetensors
+pytorch_model*.bin
+adapter_model*.bin
+*.pt
+*.pth
+*.ckpt
+
+# Local datasets
+data/
+datasets/
+*.jsonl
+*.parquet
+*.arrow

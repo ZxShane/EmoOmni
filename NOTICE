@@ -1,0 +1,9 @@
+EmoOmni
+Copyright 2026 EmoOmni Authors
+
+This product includes a patch derived from ms-swift:
+https://github.com/modelscope/ms-swift
+
+ms-swift is licensed under the Apache License, Version 2.0.
+The patch is limited to the GRPO trainer integration required to expose
+old-policy token statistics to the EmoOmni DyME reward.

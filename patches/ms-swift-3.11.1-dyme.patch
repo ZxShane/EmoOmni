@@ -1,0 +1,61 @@
+--- a/swift/trainers/rlhf_trainer/grpo_trainer.py
++++ b/swift/trainers/rlhf_trainer/grpo_trainer.py
+@@ -223,14 +223,22 @@
+             inputs = self.resample_encode_failed_inputs(inputs)
+ 
+         inputs = self._generate_completions(inputs)
+-        total_rewards_per_func = self._score_completions(inputs)
+         mode = 'train' if self.model.training else 'eval'
++        requires_token_stats = any(getattr(func, 'requires_token_stats', False) for func in self.reward_funcs)
++        if requires_token_stats and self.dynamic_sample and mode == 'train':
++            raise ValueError('Rewards requiring token statistics are incompatible with dynamic_sample.')
++
++        # DyME needs old-policy token probabilities and full-vocabulary entropy
++        # before its reward can be evaluated. Other rewards retain the upstream order.
++        batch_encoded_inputs = self._prepare_batch_inputs(inputs) if requires_token_stats else None
++        total_rewards_per_func = self._score_completions(inputs)
+ 
+         if self.dynamic_sample and mode == 'train':
+             # dynamic sampling for std=0 groups
+             inputs, total_rewards_per_func = self._dynamic_sampling(inputs, total_rewards_per_func)  # noqa
+ 
+-        batch_encoded_inputs = self._prepare_batch_inputs(inputs)
++        if batch_encoded_inputs is None:
++            batch_encoded_inputs = self._prepare_batch_inputs(inputs)
+ 
+         total_advantages = self._compute_advantages(inputs, total_rewards_per_func, batch_encoded_inputs)
+ 
+@@ -766,6 +774,8 @@
+             List[DataType]: A list of prepared batch inputs, organized as [spg][bs]
+         """
+         template = self.template
++        requires_token_stats = any(
++            getattr(func, 'requires_token_stats', False) for func in self.reward_funcs)
+         gas_chunks = self.split_by_mini_batches(inputs)
+         ga_batch_encoded_inputs = []
+         for batch in gas_chunks:
+@@ -830,8 +840,22 @@
+             batch_encoded_inputs.update(extra_kwargs)
+ 
+             with torch.no_grad():
+-                batch_encoded_inputs['old_per_token_logps'] = (
+-                    self._get_per_token_logps_and_entropies(self.model, batch_encoded_inputs)[0])
++                old_logps, token_entropies = self._get_per_token_logps_and_entropies(
++                    self.model, batch_encoded_inputs, compute_entropy=requires_token_stats)
++                batch_encoded_inputs['old_per_token_logps'] = old_logps
++
++                if requires_token_stats:
++                    if self.template.padding_free:
++                        raise ValueError('EmoOmni token-stat rewards currently require padding_free=false.')
++                    completion_ids = batch_encoded_inputs['input_ids'][:, -logits_to_keep:]
++                    for row, data in enumerate(batch):
++                        valid = completion_mask[row].bool()
++                        data['emoomni_token_stats'] = {
++                            'token_ids': completion_ids[row][valid].detach().cpu().tolist(),
++                            'logps': old_logps[row][valid].detach().float().cpu().tolist(),
++                            'entropies': token_entropies[row][valid].detach().float().cpu().tolist(),
++                        }
++
+                 if self.beta == 0.0:
+                     ref_per_token_logps = None
+                 elif self.ref_model is not None:
